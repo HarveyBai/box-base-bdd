@@ -1,0 +1,69 @@
+# ============================================================
+# Black-Box Arena CI - 自动化擂台
+#
+# 将此文件复制到 .github/workflows/arena.yml 即可启用
+# ============================================================
+
+name: Black-Box Arena CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  contract-and-behavior-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        team: [team-a, team-b]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Install Test Weapons
+        run: |
+          uv add schemathesis behave requests
+
+      - name: Start Target Service (Docker)
+        run: |
+          docker compose -f submissions/${{ matrix.team }}/docker-compose.yml up -d --wait
+          # 健康检查
+          for i in $(seq 1 15); do
+            curl -s http://localhost:8080/api/v1/users/forgot-password -X POST -H "Content-Type: application/json" -d '{"email":"a@b.com"}' && break
+            sleep 2
+          done
+
+      - name: Run Contract Fuzzing (重炮层)
+        run: |
+          uv run schemathesis run contract/openapi.yaml \
+            --base-url http://localhost:8080 \
+            --checks all \
+            --hypothesis-max-examples 50 \
+            --report reports/${{ matrix.team }}-contract-report.txt || true
+
+      - name: Run BDD Business Tests (业务层)
+        run: |
+          cd acceptance
+          uv run behave --no-capture -f plain -o ../reports/${{ matrix.team }}-bdd-report.txt || true
+          cd ..
+
+      - name: Stop Target Service
+        if: always()
+        run: docker compose -f submissions/${{ matrix.team }}/docker-compose.yml down
+
+      - name: Upload Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-${{ matrix.team }}
+          path: reports/

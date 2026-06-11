@@ -1,0 +1,98 @@
+[tools]
+# 项目运行所需运行时版本
+node = "22"
+python = "3.12"
+
+[env]
+# 验收目标地址
+BASE_URL = "http://localhost:8080"
+
+[tasks.setup]
+description = "安装所有项目依赖（Node.js + Python）"
+run = """
+    echo "=== 安装 Team A (Node.js) 依赖 ==="
+    cd submissions/team-a && npm install && cd ../..
+    echo "=== 安装 Python 依赖 ==="
+    uv sync
+    echo "=== 安装 Team B (Python) 依赖 ==="
+    uv pip install -r submissions/team-b/requirements.txt
+    echo "=== 安装完毕 ==="
+"""
+
+[tasks.team-a]
+description = "启动 Team A (Node.js Express) 服务，端口 8080"
+depends = ["setup"]
+run = "node submissions/team-a/server.js"
+
+[tasks.team-b]
+description = "启动 Team B (Python FastAPI) 服务，端口 8080"
+depends = ["setup"]
+run = "uv run python submissions/team-b/main.py"
+
+[tasks.bdd]
+description = "运行 BDD 业务验收测试（需先启动服务）"
+run = """
+    echo "=== 运行 BDD 验收测试 ==="
+    cd acceptance && uv run behave --no-capture && cd ..
+"""
+
+[tasks.fuzz]
+description = "运行契约模糊测试 Schemathesis（需先启动服务）"
+run = """
+    echo "=== 运行契约模糊测试 ==="
+    uv run schemathesis run contract/openapi.yaml --base-url http://localhost:8080 --checks all --hypothesis-max-examples 50
+"""
+
+[tasks.arena-a]
+description = "一键验收 Team A：启动 → 测试 → 停止"
+run = """
+    echo ============================================
+    echo   Black-Box Arena — 验收 Team A
+    echo ============================================
+    echo.
+    echo ^>^> 启动 Team A...
+    start "team-a" cmd /c "node submissions/team-a/server.js"
+    echo ^>^> 等待服务就绪...
+    timeout /t 3 /nobreak >nul
+    echo ^>^> 运行 BDD 验收...
+    cd acceptance && uv run behave --no-capture && cd ..
+    echo ^>^> 运行契约模糊测试...
+    uv run schemathesis run contract/openapi.yaml --base-url http://localhost:8080 --checks all --hypothesis-max-examples 50
+    echo ^>^> 停止 Team A...
+    taskkill /f /fi "WINDOWTITLE eq team-a" >nul 2>&1 || true
+    echo.
+    echo ============================================
+    echo   验收完成！
+    echo ============================================
+"""
+
+[tasks.arena-b]
+description = "一键验收 Team B：启动 → 测试 → 停止"
+run = """
+    echo ============================================
+    echo   Black-Box Arena — 验收 Team B
+    echo ============================================
+    echo.
+    echo ^>^> 启动 Team B...
+    start "team-b" cmd /c "uv run python submissions/team-b/main.py"
+    echo ^>^> 等待服务就绪...
+    timeout /t 3 /nobreak >nul
+    echo ^>^> 运行 BDD 验收...
+    cd acceptance && uv run behave --no-capture && cd ..
+    echo ^>^> 运行契约模糊测试...
+    uv run schemathesis run contract/openapi.yaml --base-url http://localhost:8080 --checks all --hypothesis-max-examples 50
+    echo ^>^> 停止 Team B...
+    taskkill /f /fi "WINDOWTITLE eq team-b" >nul 2>&1 || true
+    echo.
+    echo ============================================
+    echo   验收完成！
+    echo ============================================
+"""
+
+[tasks.prism]
+description = "启动 Prism Mock Server（仅用于热身，非真实验收）"
+depends = ["setup"]
+run = """
+    echo "=== 启动 Prism Mock Server 于 http://localhost:4010 ==="
+    npx @stoplight/prism-cli mock contract/openapi.yaml --port 4010
+"""

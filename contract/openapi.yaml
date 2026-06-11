@@ -1,0 +1,153 @@
+openapi: 3.0.0
+info:
+  title: SaaS User Center API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080  # Docker Compose 统一端口
+paths:
+  /api/v1/users/register:
+    post:
+      summary: 用户注册
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+                - username
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: "test@test.com"
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 20
+                  example: "testuser"
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  pattern: '^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$'
+                  description: "必须包含大写字母、小写字母和数字"
+                  example: "Password123"
+                nickname:
+                  type: string
+                  maxLength: 30
+                  description: "用户昵称（可选字段，探针用）"
+                  example: "测试用户"
+      responses:
+        '201':
+          description: 注册成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  username:
+                    type: string
+        '400':
+          description: 参数校验失败（统一错误结构）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/users/login:
+    post:
+      summary: 用户登录
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                    description: "JWT Token"
+                  expires_in:
+                    type: integer
+                    example: 3600
+                  user:
+                    type: object
+                    description: "用户信息（包含 nickname 等可选字段）"
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      email:
+                        type: string
+                      nickname:
+                        type: string
+                        description: "用户昵称，可为 null"
+        '401':
+          description: 凭证错误（用户不存在与密码错误返回相同错误码，防枚举）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/users/forgot-password:
+    post:
+      summary: 找回密码
+      description: "无论邮箱是否存在，均返回 200 及统一结构，防止邮箱枚举攻击"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: 邮件已发送（防枚举策略）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "If the email exists, a reset link has been sent."
+
+components:
+  schemas:
+    ErrorResponse: # 统一错误码结构（防糊弄核心）
+      type: object
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: "INVALID_PARAMS"
+            message:
+              type: string
+              example: "Password must contain uppercase and lowercase letters."

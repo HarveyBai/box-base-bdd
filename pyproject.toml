@@ -1,0 +1,19 @@
+[project]
+name = "box-base-bdd"
+version = "0.1.0"
+description = "黑盒契约驱动开发示例 - SaaS 用户中心"
+requires-python = ">=3.11"
+
+dependencies = [
+    "schemathesis>=3.0",
+    "behave>=1.2",
+    "requests>=2.31",
+]
+
+[tool.behave]
+paths = ["acceptance/features/"]
+
+[tool.schemathesis]
+# 全局 Schemathesis 配置
+checks = ["all"]
+max_examples = 50
